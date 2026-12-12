@@ -224,6 +224,8 @@ class AudioRecorderApp(QWidget):
         self.status.setStyleSheet("color: #53B7A5;")
         header.addWidget(self.status)
         header.addStretch()
+        self.save_button = QPushButton("Export")
+        header.addWidget(self.save_button)
         layout.addLayout(header)
 
         time_row = QHBoxLayout()
@@ -250,11 +252,10 @@ class AudioRecorderApp(QWidget):
         self.playback_button.setObjectName("playback_css")
         self.record_button.setObjectName("record_css")
         self.record_button.setStyleSheet("color:#BE1A1A")
-        self.save_button = QPushButton("Export")
         record_playback_row.addWidget(self.playback_button)
         record_playback_row.addWidget(self.record_button)
         record_playback_row.addStretch()
-        record_playback_row.addWidget(self.save_button)
+        
 
         layout.addLayout(record_playback_row)
 
