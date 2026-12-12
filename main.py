@@ -1,10 +1,9 @@
-
 import sys
 import threading
 import numpy as np
 
 from PySide6.QtCore import Qt, QTimer, Signal, QPointF
-from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QActionGroup, QAction
+from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QAction
 from PySide6.QtWidgets import (
     QApplication, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QFileDialog, QSizePolicy,
@@ -15,11 +14,14 @@ from audio_engine import Recorder, RecorderError
 
 SAMPLE_RATE = 44100
 BLOCK_SIZE = 1024
+
+
 class WaveformRecorder(Recorder):
     def __init__(self, channels=1):
         super().__init__(channels)
         self.waveform_peaks = []
         self.waveform_lock = threading.Lock()
+
     def start(self):
         with self.waveform_lock:
             self.waveform_peaks.clear()
@@ -30,11 +32,12 @@ class WaveformRecorder(Recorder):
 
         with self.waveform_lock:
             self.waveform_peaks.append(peak)
-        super()._audio_callback(indata,frames,time_info,status)
-        
+        super()._audio_callback(indata, frames, time_info, status)
+
     def get_waveform_peaks(self):
         with self.waveform_lock:
             return list(self.waveform_peaks)
+
 
 class WaveformWidget(QWidget):
     seekRequested = Signal(int)
@@ -48,7 +51,6 @@ class WaveformWidget(QWidget):
         self.seek_enabled = False
         self._is_scrubbing = False
 
-        # Logic Pro style compact track lane: expands horizontally, stays fixed vertically
         self.setMinimumWidth(400)
         self.setFixedHeight(track_height)
         self.setSizePolicy(
@@ -96,20 +98,16 @@ class WaveformWidget(QWidget):
         height = self.height()
         center = height / 2.0
 
-        # Background & Subtle Track Border
         painter.fillRect(self.rect(), QColor("#448f64"))
         painter.setPen(QPen(QColor("#dbf0e4"), 1))
         for x in range(0, width, 80):
             painter.drawLine(x, 0, x, height)
 
-        # Bottom divider line (separates stacked tracks cleanly)
         painter.drawLine(0, height - 1, width, height - 1)
 
-        # Center zero-crossing line
         painter.setPen(QPen(QColor("#9eaca4"), 1))
         painter.drawLine(0, int(center), width, int(center))
 
-        # Waveform Bars
         count = self._display_peaks.size
         if count > 0:
             bar_width = width / count
@@ -118,7 +116,6 @@ class WaveformWidget(QWidget):
             unplayed_color = QColor("#797979")
 
             for i, peak in enumerate(self._display_peaks):
-                # Slightly higher scale factor (0.45) so shorter lanes remain readable
                 amplitude = peak * height * 0.45
                 x = (i + 0.5) * bar_width
                 time_ms = ((i + 0.5) / count) * self.duration_ms
@@ -135,7 +132,6 @@ class WaveformWidget(QWidget):
                     QPointF(x, center + amplitude)
                 )
 
-        # Playhead Cursor (scaled down slightly to fit the shorter 72px lane)
         if self.duration_ms > 0:
             cursor_x = (self.position_ms / self.duration_ms) * width
             painter.setPen(QPen(QColor("#a73930"), 1.5))
@@ -174,14 +170,14 @@ class WaveformWidget(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self._is_scrubbing:
             self._is_scrubbing = False
             self.seek(event.position().x())
-        
+
 
 class AudioRecorderApp(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Audio Recorder")
-        self.resize(850,430)
-        self.setMinimumSize(650,350)
+        self.resize(850, 430)
+        self.setMinimumSize(650, 350)
         self.recorder = WaveformRecorder(channels=2)
         self.playback_active = False
         self.playback_position_ms = 0
@@ -217,31 +213,20 @@ class AudioRecorderApp(QWidget):
         file_menu.addSeparator()
         file_menu.addAction(self.exit_action)
 
-
-        self.setStyleSheet("""
-        
-    
-        """)
-
-
-
     def create_ui(self):
         layout = QVBoxLayout(self)
         layout.setMenuBar(self.menu_bar)
-        layout.setContentsMargins(6,0,6,5)
+        layout.setContentsMargins(6, 0, 6, 5)
         layout.setSpacing(14)
 
-        header = QHBoxLayout() 
-
+        header = QHBoxLayout()
         self.status = QLabel("Ready")
         self.status.setStyleSheet("color: #53B7A5;")
         header.addWidget(self.status)
         header.addStretch()
         layout.addLayout(header)
 
-
         time_row = QHBoxLayout()
-
         self.position_label = QLabel("00:00:000")
         self.duration_label = QLabel("00:00:000")
 
@@ -252,12 +237,12 @@ class AudioRecorderApp(QWidget):
 
         self.waveform = WaveformWidget()
         self.waveform.setStyleSheet("""
-                    background-color: #3f3f3f;
-                    border: 1px solid #344054;
-                    border-radius: 8px;
-                """)
+            background-color: #3f3f3f;
+            border: 1px solid #344054;
+            border-radius: 8px;
+        """)
         layout.addWidget(self.waveform, 1)
-        
+
         layout.addStretch()
         record_playback_row = QHBoxLayout()
         self.playback_button = QPushButton("▶")
@@ -270,7 +255,7 @@ class AudioRecorderApp(QWidget):
         record_playback_row.addWidget(self.record_button)
         record_playback_row.addStretch()
         record_playback_row.addWidget(self.save_button)
-        
+
         layout.addLayout(record_playback_row)
 
         self.setStyleSheet("""
@@ -295,7 +280,7 @@ class AudioRecorderApp(QWidget):
         """)
 
     def connect_signals(self):
-        self.record_button.clicked.connect(self.start_recording)
+        self.record_button.clicked.connect(self.handle_record_click)
         self.playback_button.clicked.connect(self.toggle_playback)
         self.save_button.clicked.connect(self.save_recording)
         self.waveform.seekRequested.connect(self.seek_waveform)
@@ -303,19 +288,19 @@ class AudioRecorderApp(QWidget):
         self.save_action.triggered.connect(self.save_recording)
         self.discard_action.triggered.connect(self.discard_recording)
         self.exit_action.triggered.connect(self.close)
-    
+
     @staticmethod
     def format_time(ms):
-        minutes,remainder = divmod(int(ms), 60000)
+        minutes, remainder = divmod(int(ms), 60000)
         seconds, milliseconds = divmod(remainder, 1000)
         return f"{minutes:02}:{seconds:02}:{milliseconds:03}"
 
     def get_duration(self):
         if self.recorder.temp_path is None:
             return 0
-        try: 
+        try:
             frames, rate = self.recorder.get_timeline_info()
-            return int(frames / rate *1000)
+            return int(frames / rate * 1000)
         except Exception:
             return 0
 
@@ -323,50 +308,42 @@ class AudioRecorderApp(QWidget):
         self.position_label.setText(self.format_time(position))
         self.duration_label.setText(self.format_time(duration))
 
-    def start_recording(self):
+    def handle_record_click(self):
+        # If already started, toggle between pause and resume instead of stopping
         if self.recorder.recording:
-            try:
-                self.recorder.stop()
-            except Exception as exc:
-                QMessageBox.critical(self, "Stop Failed", str(exc))
-                return
-            self.timer.stop()
-            self.playback_active = False
-            self.duration_ms = self.get_duration()
-            self.load_waveform()
-            self.waveform.seek_enabled = True
-            self.status.setText("Stopped Recording")
-            self.status.setStyleSheet("color:#FFFFFF;")
-            self.record_button.setText("●")
-            self.update_time_labels(0, self.duration_ms)
-            self.update_ui_states()
+            self.toggle_pause()
+            return
 
-        else:
-            try:
-                self.recorder.start()
-            except Exception as exc:
-                QMessageBox.critical(self, "Recording Failed", str(exc))
-                return
+        # Otherwise start a new recording
+        try:
+            self.recorder.start()
+        except Exception as exc:
+            QMessageBox.critical(self, "Recording Failed", str(exc))
+            return
 
-            self.playback_active = False
-            self.playback_position_ms = 0
-            self.duration_ms = 0
+        self.playback_active = False
+        self.playback_position_ms = 0
+        self.duration_ms = 0
 
-            self.waveform.set_waveform([], 0)
-            self.waveform.set_position(0)
-            self.waveform.seek_enabled = False
+        self.waveform.set_waveform([], 0)
+        self.waveform.set_position(0)
+        self.waveform.seek_enabled = False
 
-            self.status.setText("Recording")
-            self.status.setStyleSheet("color:#ff0000;")
-            self.record_button.setText("⏹")
-            self.timer.start()
-            self.update_ui_states()
-            
-        
+        self.status.setText("Recording")
+        self.status.setStyleSheet("color:#ff0000;")
+        self.record_button.setText("⏸")
+        self.timer.start()
+        self.update_ui_states()
+
     def toggle_pause(self):
         if not self.recorder.recording:
             return
+
         if self.recorder.paused:
+            # Stop playback if the user was previewing while paused
+            if self.playback_active:
+                self.stop_playback()
+
             try:
                 self.recorder.resume()
             except Exception as exc:
@@ -374,25 +351,26 @@ class AudioRecorderApp(QWidget):
                 return
 
             self.status.setText("Recording")
-            self.status.setStyleSheet("color:#f0000;")
-            self.playback_button.setText("▶")
+            self.status.setStyleSheet("color:#ff0000;")
+            self.record_button.setText("⏸")
             self.waveform.seek_enabled = False
             self.timer.start()
-        
         else:
             try:
                 self.recorder.pause()
             except Exception as exc:
                 QMessageBox.critical(self, "Pause Failed", str(exc))
                 return
+
             self.timer.stop()
             self.duration_ms = self.get_duration()
             self.load_waveform()
-            
-            self.status.setText("Standby")
-            self.playback_button.setText("⏸")
+
+            self.status.setText("Paused")
+            self.status.setStyleSheet("color:#FFFFFF;")
+            self.record_button.setText("●")
             self.waveform.seek_enabled = True
-        
+
         self.update_ui_states()
 
     def load_waveform(self):
@@ -402,37 +380,32 @@ class AudioRecorderApp(QWidget):
     def update_display(self):
         if self.recorder.recording and not self.recorder.paused:
             peaks = self.recorder.get_waveform_peaks()
-        
-            self.duration_ms = int(len(peaks)*BLOCK_SIZE / SAMPLE_RATE *1000)
+            self.duration_ms = int(len(peaks) * BLOCK_SIZE / SAMPLE_RATE * 1000)
             self.waveform.set_waveform(peaks, self.duration_ms)
             self.waveform.set_position(self.duration_ms)
-
             self.update_time_labels(self.duration_ms, self.duration_ms)
-        
-        
+
         elif self.playback_active:
-                    if self.recorder.playback_file is None:
-                        self.playback_active = False
-                        self.playback_position_ms = self.duration_ms
-                        self.waveform.set_position(self.duration_ms)
-                        self.status.setText("Playback finished")
-                        self.playback_button.setText("▶")
-                        self.update_ui_states()
-                        return
-        
-                    try:
-                        frame = self.recorder.get_playback_frame()
-                        rate = self.recorder.playback_file.samplerate
-        
-                        self.playback_position_ms = int(frame / rate * 1000)
-                        self.waveform.set_position(self.playback_position_ms)
-        
-                        self.update_time_labels(
-                            self.playback_position_ms, self.duration_ms
-                        )
-                    except Exception:
-                        pass   
-                    
+            if self.recorder.playback_file is None:
+                self.playback_active = False
+                self.playback_position_ms = self.duration_ms
+                self.waveform.set_position(self.duration_ms)
+                self.status.setText("Playback finished")
+                self.playback_button.setText("▶")
+                self.update_ui_states()
+                return
+
+            try:
+                frame = self.recorder.get_playback_frame()
+                rate = self.recorder.playback_file.samplerate
+                self.playback_position_ms = int(frame / rate * 1000)
+                self.waveform.set_position(self.playback_position_ms)
+                self.update_time_labels(
+                    self.playback_position_ms, self.duration_ms
+                )
+            except Exception:
+                pass
+
     def toggle_playback(self):
         if self.playback_active:
             self.stop_playback()
@@ -444,21 +417,25 @@ class AudioRecorderApp(QWidget):
             return
         if self.recorder.recording and not self.recorder.paused:
             return
-        
+
         self.duration_ms = self.get_duration()
         if self.duration_ms <= 0:
             return
+
+        # Reset position to start if playback previously reached the end
+        if self.playback_position_ms >= self.duration_ms:
+            self.playback_position_ms = 0
+
         try:
             frame = int(self.playback_position_ms / 1000 * SAMPLE_RATE)
             self.recorder.play_from(frame)
-        
         except Exception as exc:
-            QMessageBox.critical(self,"Playback Failed", str(exc))
+            QMessageBox.critical(self, "Playback Failed", str(exc))
             return
-         
+
         self.playback_active = True
         self.status.setText("Playing")
-        self.playback_button.setText("⏸️")
+        self.playback_button.setText("⏸")
         self.waveform.seek_enabled = True
         self.timer.start()
         self.update_ui_states()
@@ -469,92 +446,93 @@ class AudioRecorderApp(QWidget):
                 frame = self.recorder.get_playback_frame()
                 rate = self.recorder.playback_file.samplerate
                 self.playback_position_ms = int(frame / rate * 1000)
-            
+
             self.recorder.stop_playback()
         except Exception:
             pass
-            
-            self.playback_active = False
-            self.timer.stop()
-            self.playback_button.setText("▶")
-            self.status.setText("Playback stopped")
-            self.waveform.set_position(self.playback_position_ms)
-            self.update_ui_states()
-                
+
+        self.playback_active = False
+        self.timer.stop()
+        self.playback_button.setText("▶")
+        self.status.setText("Paused" if self.recorder.paused else "Playback stopped")
+        self.waveform.set_position(self.playback_position_ms)
+        self.update_ui_states()
+
     def seek_waveform(self, position_ms):
         if self.recorder.recording and not self.recorder.paused:
             return
-    
+
         self.playback_position_ms = position_ms
-        
+
         if self.recorder.playback_file is not None:
             try:
                 rate = self.recorder.playback_file.samplerate
-                frame = int(position_ms / 1000* rate)
+                frame = int(position_ms / 1000 * rate)
                 self.recorder.seek_playback(frame)
             except Exception:
                 pass
         self.update_time_labels(position_ms, self.duration_ms)
-        
-    
-    def toggle_channel(self):
-        if self.recorder.recording or self.recorder.temp_path is not None:
-            return
-        if self.recorder.channels == 1:
-            self.recorder.channels = 2
-            self.channel_button.setText("CHannel:Stereo")
-    
-    def save_recording(self): 
+
+    def save_recording(self):
         if self.recorder.temp_path is None:
             return
         if self.recorder.recording and not self.recorder.paused:
             return
-        path, selected_filter = QFileDialog.getSaveFileName(self, "Save Recording"," recording.wav", "WAV Audio (*.wav);; Flac Audio (*.flac)")
-        
+
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self, "Save Recording", "recording.wav", "WAV Audio (*.wav);;Flac Audio (*.flac)"
+        )
         if not path:
             return
-        
+
         if path.lower().endswith(".flac") or "FLAC" in selected_filter:
             audio_format = "flac"
             if not path.lower().endswith(".flac"):
-                path += '.flac'
+                path += ".flac"
         else:
             audio_format = "wav"
-            if not path.lower().endswith(".wav"): 
-                path+=".wav"
-        
+            if not path.lower().endswith(".wav"):
+                path += ".wav"
+
         try:
-            self.recorder.save(path, format = audio_format)
-            self.status.setText("Saved Succefully")
+            self.recorder.save(path, format=audio_format)
+            self.status.setText("Saved Successfully")
             QMessageBox.information(self, "Saved", f"Saved to:\n{path}")
         except Exception as exc:
             QMessageBox.critical(self, "Save Failed", str(exc))
-    
+
     def discard_recording(self):
         if self.recorder.temp_path is None:
             return
-        
-        answer = QMessageBox.question(self, "Discard Recording", "Are you sure you want to discard this recording?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+
+        answer = QMessageBox.question(
+            self,
+            "Discard Recording",
+            "Are you sure you want to discard this recording?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
         if answer != QMessageBox.StandardButton.Yes:
             return
+
         try:
             self.recorder.discard()
         except Exception as exc:
-            QMessageBox.critical(self, "Discard Falied", str(exc))
+            QMessageBox.critical(self, "Discard Failed", str(exc))
             return
-        
+
         self.timer.stop()
         self.playback_active = False
         self.playback_position_ms = 0
         self.duration_ms = 0
-        
-        self.waveform.set_waveform([],0)
+
+        self.waveform.set_waveform([], 0)
         self.waveform.set_position(0)
         self.waveform.seek_enabled = False
 
-        self.update_time_labels(0,0)
-        self.status.setText("Recording discarded")
-        
+        self.update_time_labels(0, 0)
+        self.status.setText("Ready")
+        self.status.setStyleSheet("color: #53B7A5;")
+
         self.record_button.setText("●")
         self.playback_button.setText("▶")
 
@@ -579,6 +557,7 @@ class AudioRecorderApp(QWidget):
         except Exception:
             pass
         event.accept()
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
