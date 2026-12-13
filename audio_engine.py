@@ -188,7 +188,16 @@ class Recorder:
         with self._playback_lock:
             if self.playback_file is None:
                 return 0
-            return self.playback_file.tell()
+            frame = self.playback_file.tell()
+            if self.playback_stream is not None:
+                latency_seconds = self.playback_stream.latency
+                latency_frames = int(
+                    latency_seconds * self.playback_file.samplerate
+                )
+                frame -= latency_frames
+
+            return max(0, frame)
+
 
     def stop_playback(self):
         """Stop playback if it is currently active."""

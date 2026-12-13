@@ -28,10 +28,11 @@ class WaveformRecorder(Recorder):
         super().start()
 
     def _audio_callback(self, indata, frames, time_info, status):
-        peak = float(np.max(indata)) if len(indata) else 0.0
-
+        peak = float(np.max(np.abs(indata))) if len(indata) else 0.0
+        peak_db = 20 * np.log10(max(peak, 1e-8))
+        
         with self.waveform_lock:
-            self.waveform_peaks.append(peak)
+            self.waveform_peaks.append(peak_db)
         super()._audio_callback(indata, frames, time_info, status)
 
     def get_waveform_peaks(self):
@@ -94,18 +95,18 @@ class WaveformWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        width = self.width()
+        width = self.width()    
         height = self.height()
         center = height / 2.0
 
         painter.fillRect(self.rect(), QColor("#448f64"))
-        painter.setPen(QPen(QColor("#dbf0e4"), 1))
+        painter.setPen(QPen(QColor("#3b7855"), 1))
         for x in range(0, width, 80):
             painter.drawLine(x, 0, x, height)
 
         painter.drawLine(0, height - 1, width, height - 1)
 
-        painter.setPen(QPen(QColor("#9eaca4"), 1))
+        painter.setPen(QPen(QColor("#7e8a83"), 1))
         painter.drawLine(0, int(center), width, int(center))
 
         count = self._display_peaks.size
@@ -116,7 +117,8 @@ class WaveformWidget(QWidget):
             unplayed_color = QColor("#797979")
 
             for i, peak in enumerate(self._display_peaks):
-                amplitude = peak * height * 0.45
+                normalized = (max(-60.0, min(0.0, float(peak))) + 60.0) / 60.0
+                amplitude = normalized * height * 0.45
                 x = (i + 0.5) * bar_width
                 time_ms = ((i + 0.5) / count) * self.duration_ms
 
