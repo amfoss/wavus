@@ -7,13 +7,14 @@ from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QAction
 from PySide6.QtWidgets import (
     QApplication, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QFileDialog, QSizePolicy,
-    QMessageBox, QMenuBar
+    QMessageBox, QMenuBar, QScrollArea
 )
 from audio_engine import Recorder, RecorderError
 
 
 SAMPLE_RATE = 44100
 BLOCK_SIZE = 1024
+PIXELS_PER_SECOND = 100
 
 
 class WaveformRecorder(Recorder):
@@ -63,6 +64,9 @@ class WaveformWidget(QWidget):
         self._raw_peaks = np.asarray(peaks, dtype=np.float32)
         self.duration_ms = max(0, int(duration_ms))
         self.position_ms = min(self.position_ms, self.duration_ms)
+        content_width = max(400,int(self.duration_ms/1000 * PIXELS_PER_SECOND))
+        self.setMinimumWidth(content_width)
+        self.resize(content_width, self.height())
         self._recalculate_display_peaks()
         self.update()
 
@@ -79,17 +83,7 @@ class WaveformWidget(QWidget):
         self._recalculate_display_peaks()
 
     def _recalculate_display_peaks(self):
-        width = self.width()
-        if self._raw_peaks.size == 0 or width <= 0:
-            self._display_peaks = np.array([], dtype=np.float32)
-            return
-
-        count = min(width, self._raw_peaks.size)
-        chunks = np.array_split(self._raw_peaks, count)
-        self._display_peaks = np.array(
-            [float(np.max(c)) for c in chunks if c.size > 0],
-            dtype=np.float32
-        )
+        self._display_peaks = self._raw_peaks.copy()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -111,7 +105,8 @@ class WaveformWidget(QWidget):
 
         count = self._display_peaks.size
         if count > 0:
-            bar_width = width / count
+            bar_width = PIXELS_PER_SECOND * (BLOCK_SIZE / SAMPLE_RATE)
+            
             pen_width = max(1.0, bar_width * 0.7)
             played_color = QColor("#dbf0ef")
             unplayed_color = QColor("#797979")
@@ -135,7 +130,7 @@ class WaveformWidget(QWidget):
                 )
 
         if self.duration_ms > 0:
-            cursor_x = (self.position_ms / self.duration_ms) * width
+            cursor_x = self.position_ms / 1000 * PIXELS_PER_SECOND
             painter.setPen(QPen(QColor("#a73930"), 1.5))
             painter.drawLine(QPointF(cursor_x, 0), QPointF(cursor_x, height))
 
@@ -245,15 +240,27 @@ class AudioRecorderApp(QWidget):
             border: 1px solid #344054;
             border-radius: 8px;
         """)
-        layout.addWidget(self.waveform, 1)
+        self.waveform_scroll = QScrollArea()
+        self.waveform_scroll.setWidgetResizable(True)
+        self.waveform_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.waveform_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.waveform_scroll.setWidget(self.waveform)
+
+        layout.addWidget(self.waveform_scroll, 1)
 
         layout.addStretch()
         record_playback_row = QHBoxLayout()
+        
         self.playback_button = QPushButton("▶")
         self.record_button = QPushButton("●")
         self.playback_button.setObjectName("playback_css")
         self.record_button.setObjectName("record_css")
         self.record_button.setStyleSheet("color:#BE1A1A")
+        record_playback_row.addStretch()
         record_playback_row.addWidget(self.playback_button)
         record_playback_row.addWidget(self.record_button)
         record_playback_row.addStretch()
