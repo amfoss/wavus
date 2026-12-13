@@ -393,6 +393,7 @@ class AudioRecorderApp(QWidget):
             self.duration_ms = int(len(peaks) * BLOCK_SIZE / SAMPLE_RATE * 1000)
             self.waveform.set_waveform(peaks, self.duration_ms)
             self.waveform.set_position(self.duration_ms)
+            self.scroll_to_playhead()
             self.update_time_labels(self.duration_ms, self.duration_ms)
 
         elif self.playback_active:
@@ -400,6 +401,7 @@ class AudioRecorderApp(QWidget):
                 self.playback_active = False
                 self.playback_position_ms = self.duration_ms
                 self.waveform.set_position(self.duration_ms)
+               
                 self.status.setText("Playback finished")
                 self.playback_button.setText("▶")
                 self.update_ui_states()
@@ -410,12 +412,27 @@ class AudioRecorderApp(QWidget):
                 rate = self.recorder.playback_file.samplerate
                 self.playback_position_ms = int(frame / rate * 1000)
                 self.waveform.set_position(self.playback_position_ms)
+                self.scroll_to_playhead()
                 self.update_time_labels(
                     self.playback_position_ms, self.duration_ms
                 )
             except Exception:
                 pass
 
+    def scroll_to_playhead(self):
+        playhead_x = int(
+            self.waveform.position_ms / 1000 * PIXELS_PER_SECOND
+        )
+
+        scrollbar = self.waveform_scroll.horizontalScrollBar()
+        viewport_width = self.waveform_scroll.viewport().width()
+        margin = 30  # pixels to keep visible after the playhead
+
+        if playhead_x > scrollbar.value() + viewport_width - margin:
+            scrollbar.setValue(playhead_x - viewport_width + margin)
+        elif playhead_x < scrollbar.value():
+            scrollbar.setValue(max(0, playhead_x - margin))
+    
     def toggle_playback(self):
         if self.playback_active:
             self.stop_playback()

@@ -8,3 +8,4 @@ Pause button text on Stop:
 If you pause (pause_button reads "Resume") and then click Stop, pause_button is disabled while still saying "Resume". Add pause_button.setText("Pause") inside stop_recording().
 
 Window close cleanup:app.aboutToQuit.connect(recorder.discard) isn't connected yet, so closing the window with the X button leaves the temp .wav file on disk.
+Audio output status: output underflow
