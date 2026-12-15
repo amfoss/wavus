@@ -7,9 +7,9 @@ from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QAction
 from PySide6.QtWidgets import (
     QApplication, QWidget, QLabel, QPushButton,
     QHBoxLayout, QVBoxLayout, QFileDialog, QSizePolicy,
-    QMessageBox, QMenuBar, QScrollArea
+    QMessageBox, QMenuBar, QScrollArea, QDialog, QFormLayout, QComboBox, QDialogButtonBox
 )
-from audio_engine import Recorder, RecorderError
+from audio_engine import Recorder, RecorderError, get_input_devices
 
 
 SAMPLE_RATE = 44100
@@ -211,6 +211,7 @@ class AudioRecorderApp(QWidget):
         file_menu.addAction(self.exit_action)
 
     def create_ui(self):
+
         layout = QVBoxLayout(self)
         layout.setMenuBar(self.menu_bar)
         layout.setContentsMargins(6, 0, 6, 5)
@@ -254,13 +255,15 @@ class AudioRecorderApp(QWidget):
 
         layout.addStretch()
         record_playback_row = QHBoxLayout()
-        
+        self.add_track_button = QPushButton("New Track")
         self.playback_button = QPushButton("▶")
         self.record_button = QPushButton("●")
         self.playback_button.setObjectName("playback_css")
         self.record_button.setObjectName("record_css")
         self.record_button.setStyleSheet("color:#BE1A1A")
+        record_playback_row.addWidget(self.add_track_button)
         record_playback_row.addStretch()
+        
         record_playback_row.addWidget(self.playback_button)
         record_playback_row.addWidget(self.record_button)
         record_playback_row.addStretch()
@@ -293,8 +296,8 @@ class AudioRecorderApp(QWidget):
         self.record_button.clicked.connect(self.handle_record_click)
         self.playback_button.clicked.connect(self.toggle_playback)
         self.save_button.clicked.connect(self.save_recording)
+        self.add_track_button.clicked.connect(self.add_track)
         self.waveform.seekRequested.connect(self.seek_waveform)
-
         self.save_action.triggered.connect(self.save_recording)
         self.discard_action.triggered.connect(self.discard_recording)
         self.exit_action.triggered.connect(self.close)
@@ -565,12 +568,19 @@ class AudioRecorderApp(QWidget):
 
         self.update_ui_states()
 
+    def add_track(self):
+        dialog = AddTrackDialog(self)
+        if dialog.exec():
+            track_settings = dialog.settings()
+            print("Selected Settings:", track_settings)
+
+
     def update_ui_states(self):
         recording = self.recorder.recording
         paused = self.recorder.paused
         has_audio = self.recorder.temp_path is not None
         can_export_or_play = has_audio and (not recording or paused)
-
+        
         self.record_button.setEnabled(True)
         self.playback_button.setEnabled(can_export_or_play)
         self.save_button.setEnabled(can_export_or_play)
@@ -585,7 +595,39 @@ class AudioRecorderApp(QWidget):
             pass
         event.accept()
 
+class AddTrackDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Add Track")
 
+        form = QFormLayout(self)
+
+        self.device_combo = QComboBox()
+        self.channel_combo = QComboBox()
+        self.sample_rate_combo = QComboBox()
+
+        form.addRow("Input device:", self.device_combo)
+        form.addRow("Channels:", self.channel_combo)
+        form.addRow("Sample rate:", self.sample_rate_combo)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+        )
+
+        for index, device in get_input_devices():
+            self.device_combo.addItem(device["name"],index)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def settings(self):
+        return {
+            "device": self.device_combo.currentData(),
+            "channels": self.channel_combo.currentData(),
+            "sample_rate": self.sample_rate_combo.currentData(),
+            "device_index":self.device_combo.currentData(),
+        }
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = AudioRecorderApp()

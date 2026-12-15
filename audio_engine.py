@@ -104,6 +104,7 @@ class Recorder:
         self.recording = False
         self.paused = False
         return self.temp_path
+    
 
     def get_timeline_info(self):
         """Return the recording length in frames and its sample rate."""
@@ -284,3 +285,10 @@ class Recorder:
             if self.playback_file is not None:
                 self.playback_file.close()
                 self.playback_file = None
+
+def get_input_devices():
+    return [
+        (index, device)
+        for index, device in enumerate(sd.query_devices())
+        if device["max_input_channels"]>0
+    ]
