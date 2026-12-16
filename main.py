@@ -1,6 +1,7 @@
 import sys
 import threading
 import numpy as np
+import sounddevice as sd
 
 from PySide6.QtCore import Qt, QTimer, Signal, QPointF
 from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QAction
@@ -603,7 +604,10 @@ class AddTrackDialog(QDialog):
         form = QFormLayout(self)
 
         self.device_combo = QComboBox()
+        self.device_combo.currentIndexChanged.connect(self.update_device_options)
+        
         self.channel_combo = QComboBox()
+        self.channel_combo.currentIndexChanged.connect(self.update_sample_rates)
         self.sample_rate_combo = QComboBox()
 
         form.addRow("Input device:", self.device_combo)
@@ -620,14 +624,51 @@ class AddTrackDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        self.update_device_options()
 
     def settings(self):
         return {
-            "device": self.device_combo.currentData(),
+            "device_index": self.device_combo.currentData(),
             "channels": self.channel_combo.currentData(),
             "sample_rate": self.sample_rate_combo.currentData(),
-            "device_index":self.device_combo.currentData(),
         }
+    
+    def update_device_options(self):
+        self.channel_combo.clear()
+        self.sample_rate_combo.clear()
+
+        device_index = self.device_combo.currentData()
+        if device_index is None:
+            return
+
+        device = sd.query_devices(device_index)
+        max_channels = int(device["max_input_channels"])
+
+        for channels in range(1, max_channels + 1):
+            self.channel_combo.addItem(str(channels), channels)
+
+        # Start with a few common rates. Keep only rates this device accepts
+        # for the currently selected channel count.
+        
+        self.update_sample_rates()
+    def update_sample_rates(self):
+        self.sample_rate_combo.clear()
+
+        device_index = self.device_combo.currentData()
+        channels = self.channel_combo.currentData()
+        if device_index is None or channels is None:
+            return
+
+        for rate in (44100, 48000, 88200, 96000, 192000):
+            try:
+                sd.check_input_settings(
+                    device=device_index,
+                    channels=channels,
+                    samplerate=rate,
+                )
+            except sd.PortAudioError:
+                continue
+            self.sample_rate_combo.addItem(str(rate), rate)
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = AudioRecorderApp()
