@@ -1,0 +1,61 @@
+[33mcommit 26a87a880966c0b5cbbe3bfb13cc0ef63829ecfd[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32missue#2[m[33m)[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Tue Dec 15 20:46:42 2026 +0530
+
+    Added new track button and confirmation window with all audio devices drop down list
+
+[33mcommit 2aa4eee4ebc9901e1c49cbe785a200069e022a5f[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/issue#1[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sun Dec 13 15:21:05 2026 +0530
+
+    Timeline recording and playback follows playhead auto-scroll
+
+[33mcommit 4c88082574cb0f51b23f7f3d67296928173fa54f[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sun Dec 13 15:09:55 2026 +0530
+
+    Fixed horizontal waveform compression
+
+[33mcommit 4f2e8d3bd814c3b886312e9bd8235531201d5b08[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sun Dec 13 13:45:53 2026 +0530
+
+    Fixed audio waveform delay and waveform from linear scale to dBFS
+
+[33mcommit c9e43d429c68474e544c7ee100a5feababc527c9[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sat Dec 12 18:59:43 2026 +0530
+
+    Placed the export button on the top right
+
+[33mcommit db6db971fab1dbd4c7376514aa11120dce5eaa9f[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sat Dec 12 18:42:16 2026 +0530
+
+    •  Fixed recorded files being cleared or overwritten when resuming a paused recording instead of appending to the existing take.
+
+[33mcommit db03d001021644e2b0066b0782be56ca1aacf4b6[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sat Dec 12 14:34:07 2026 +0530
+
+    Uploading audio_engine and main.py
+
+[33mcommit 356c7eda918119ee199032e5f4b6bcb53f6ef3e5[m
+Merge: 4fc65e9 807f749
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sat Dec 12 14:32:17 2026 +0530
+
+    Merge branch 'main' of https://github.com/amfoss/wavus
+    Pulling Readme from githuib
+
+[33mcommit 4fc65e9f0a5891dc5a3d68337826fdec66b92196[m
+Author: amitharakan <amithnishel@gmail.com>
+Date:   Sat Dec 12 14:29:09 2026 +0530
+
+    Commit ui and audio_engine
+
+[33mcommit 807f749a71ea02d125edc2509abac2507294728d[m
+Author: J4G4D33SH :) <kota.jagadesh123@gmail.com>
+Date:   Thu Dec 10 21:29:16 2026 +0530
+
+    Initial commit

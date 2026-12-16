@@ -287,8 +287,29 @@ class Recorder:
                 self.playback_file = None
 
 def get_input_devices():
-    return [
-        (index, device)
-        for index, device in enumerate(sd.query_devices())
-        if device["max_input_channels"]>0
-    ]
+    available = []
+    for index, device in enumerate(sd.query_devices()):
+        max_channels = int(device["max_input_channels"])
+        if max_channels < 1:
+            continue
+
+        samplerate = int(device["default_samplerate"])
+        try:
+            sd.check_input_settings(
+                device=index,
+                channels=1,
+                samplerate=samplerate,
+            )
+            # Format checks alone can pass for devices that cannot actually
+            # be opened. Starting a short-lived stream filters those out.
+            with sd.InputStream(
+                device=index,
+                channels=1,
+                samplerate=samplerate,
+                blocksize=0,
+            ):
+                pass
+        except (sd.PortAudioError, ValueError):
+            continue
+        available.append((index, device))
+    return available
