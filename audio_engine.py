@@ -29,10 +29,12 @@ class Recorder:
 
 
 
-    def __init__(self, channels=1):
+    def __init__(self, channels=1, device=None, sample_rate=SAMPLE_RATE):
         """Create a recorder; channels=1 is mono and channels=2 is stereo."""
-        if channels not in (1, 2):
-            raise ValueError("channels must be 1 (mono) or 2 (stereo)")
+        if not isinstance(channels, int) or channels < 1:
+            raise ValueError("channels must be a positive integer")
+        self.device = device
+        self.sample_rate = sample_rate
         self.channels = channels
         self.temp_path = None
         self.stream = None
@@ -109,7 +111,7 @@ class Recorder:
     def get_timeline_info(self):
         """Return the recording length in frames and its sample rate."""
         if self.temp_path is None:
-            return 0, SAMPLE_RATE
+            return 0, self.sample_rate
         try:
             info = sf.info(str(self.temp_path))
             return info.frames, info.samplerate
@@ -229,7 +231,7 @@ class Recorder:
         # A new WAV needs metadata; an existing WAV already has that metadata.
         if mode == "w":
             wav_context = sf.SoundFile(
-                str(self.temp_path), mode="w", samplerate=SAMPLE_RATE,
+                str(self.temp_path), mode="w", samplerate=self.sample_rate,
                 channels=self.channels, format="WAV", subtype="PCM_16",
             )
         else:
@@ -256,7 +258,8 @@ class Recorder:
     def _open_input_stream(self):
         try:
             self.stream = sd.InputStream(
-                samplerate=SAMPLE_RATE,
+                samplerate=self.sample_rate,
+                device=self.device,
                 channels=self.channels,
                 blocksize=BLOCK_SIZE,
                 dtype="float32",

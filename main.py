@@ -1,5 +1,6 @@
 import sys
 import threading
+import os
 import numpy as np
 import sounddevice as sd
 
@@ -19,8 +20,12 @@ PIXELS_PER_SECOND = 100
 
 
 class WaveformRecorder(Recorder):
-    def __init__(self, channels=1):
-        super().__init__(channels)
+    def __init__(self, channels=1, device=None, sample_rate=SAMPLE_RATE):
+        super().__init__(
+            channels=channels,
+            device=device,
+            sample_rate=sample_rate,
+        )
         self.waveform_peaks = []
         self.waveform_lock = threading.Lock()
 
@@ -185,6 +190,7 @@ class AudioRecorderApp(QWidget):
         self.create_ui()
         self.connect_signals()
 
+        self.tracks = []
         self.timer = QTimer(self)
         self.timer.setInterval(40)
         self.timer.timeout.connect(self.update_display)
@@ -252,7 +258,8 @@ class AudioRecorderApp(QWidget):
         )
         self.waveform_scroll.setWidget(self.waveform)
 
-        layout.addWidget(self.waveform_scroll, 1)
+        self.tracks_layout = QVBoxLayout()
+        layout.addLayout(self.tracks_layout, 1)
 
         layout.addStretch()
         record_playback_row = QHBoxLayout()
@@ -310,6 +317,15 @@ class AudioRecorderApp(QWidget):
         return f"{minutes:02}:{seconds:02}:{milliseconds:03}"
 
     def get_duration(self):
+        if self.tracks:
+            durations = []
+            for track in self.tracks:
+                try:
+                    frames, rate = track["recorder"].get_timeline_info()
+                    durations.append(int(frames / rate * 1000))
+                except Exception:
+                    durations.append(0)
+            return max(durations, default=0)
         if self.recorder.temp_path is None:
             return 0
         try:
@@ -323,15 +339,20 @@ class AudioRecorderApp(QWidget):
         self.duration_label.setText(self.format_time(duration))
 
     def handle_record_click(self):
-        # If already started, toggle between pause and resume instead of stopping
-        if self.recorder.recording:
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+        if any(recorder.recording for recorder in recorders):
             self.toggle_pause()
             return
 
-        # Otherwise start a new recording
+        started = []
         try:
-            self.recorder.start()
+            for recorder in recorders:
+                recorder.start()
+                started.append(recorder)
         except Exception as exc:
+            for recorder in started:
+                if recorder.recording:
+                    recorder.discard()
             QMessageBox.critical(self, "Recording Failed", str(exc))
             return
 
@@ -339,9 +360,14 @@ class AudioRecorderApp(QWidget):
         self.playback_position_ms = 0
         self.duration_ms = 0
 
-        self.waveform.set_waveform([], 0)
-        self.waveform.set_position(0)
-        self.waveform.seek_enabled = False
+        for track in self.tracks:
+            track["waveform"].set_waveform([], 0)
+            track["waveform"].set_position(0)
+            track["waveform"].seek_enabled = False
+        if not self.tracks:
+            self.waveform.set_waveform([], 0)
+            self.waveform.set_position(0)
+            self.waveform.seek_enabled = False
 
         self.status.setText("Recording")
         self.status.setStyleSheet("color:#ff0000;")
@@ -350,16 +376,15 @@ class AudioRecorderApp(QWidget):
         self.update_ui_states()
 
     def toggle_pause(self):
-        if not self.recorder.recording:
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+        if not any(recorder.recording for recorder in recorders):
             return
 
-        if self.recorder.paused:
-            # Stop playback if the user was previewing while paused
-            if self.playback_active:
-                self.stop_playback()
-
+        if all(recorder.paused for recorder in recorders if recorder.recording):
             try:
-                self.recorder.resume()
+                for recorder in recorders:
+                    if recorder.recording and recorder.paused:
+                        recorder.resume()
             except Exception as exc:
                 QMessageBox.critical(self, "Resume Failed", str(exc))
                 return
@@ -367,11 +392,16 @@ class AudioRecorderApp(QWidget):
             self.status.setText("Recording")
             self.status.setStyleSheet("color:#ff0000;")
             self.record_button.setText("⏸")
-            self.waveform.seek_enabled = False
+            for track in self.tracks:
+                track["waveform"].seek_enabled = False
+            if not self.tracks:
+                self.waveform.seek_enabled = False
             self.timer.start()
         else:
             try:
-                self.recorder.pause()
+                for recorder in recorders:
+                    if recorder.recording and not recorder.paused:
+                        recorder.pause()
             except Exception as exc:
                 QMessageBox.critical(self, "Pause Failed", str(exc))
                 return
@@ -383,21 +413,51 @@ class AudioRecorderApp(QWidget):
             self.status.setText("Paused")
             self.status.setStyleSheet("color:#FFFFFF;")
             self.record_button.setText("●")
-            self.waveform.seek_enabled = True
+            for track in self.tracks:
+                track["waveform"].seek_enabled = True
+            if not self.tracks:
+                self.waveform.seek_enabled = True
 
         self.update_ui_states()
 
     def load_waveform(self):
-        peaks = self.recorder.get_waveform_peaks()
-        self.waveform.set_waveform(peaks, self.duration_ms)
+        if self.tracks:
+            for track in self.tracks:
+                recorder = track["recorder"]
+                peaks = recorder.get_waveform_peaks()
+                duration_ms = int(
+                    len(peaks) * BLOCK_SIZE / track["settings"]["sample_rate"] * 1000
+                )
+                track["waveform"].set_waveform(peaks, duration_ms)
+        else:
+            peaks = self.recorder.get_waveform_peaks()
+            self.waveform.set_waveform(peaks, self.duration_ms)
 
     def update_display(self):
-        if self.recorder.recording and not self.recorder.paused:
-            peaks = self.recorder.get_waveform_peaks()
-            self.duration_ms = int(len(peaks) * BLOCK_SIZE / SAMPLE_RATE * 1000)
-            self.waveform.set_waveform(peaks, self.duration_ms)
-            self.waveform.set_position(self.duration_ms)
-            self.scroll_to_playhead()
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+
+        if any(recorder.recording and not recorder.paused for recorder in recorders):
+            for track in self.tracks:
+                recorder = track["recorder"]
+                peaks = recorder.get_waveform_peaks()
+                sample_rate = track["settings"]["sample_rate"]
+                duration_ms = int(len(peaks) * BLOCK_SIZE / sample_rate * 1000)
+
+                track["waveform"].set_waveform(peaks, duration_ms)
+                track["waveform"].set_position(duration_ms)
+
+            if not self.tracks:
+                peaks = self.recorder.get_waveform_peaks()
+                self.duration_ms = int(len(peaks) * BLOCK_SIZE / SAMPLE_RATE * 1000)
+                self.waveform.set_waveform(peaks, self.duration_ms)
+                self.waveform.set_position(self.duration_ms)
+
+            if self.tracks:
+                longest_duration = max(
+                    (track["waveform"].duration_ms for track in self.tracks),
+                    default=0,
+                )
+                self.duration_ms = longest_duration
             self.update_time_labels(self.duration_ms, self.duration_ms)
 
         elif self.playback_active:
@@ -526,14 +586,26 @@ class AudioRecorderApp(QWidget):
                 path += ".wav"
 
         try:
-            self.recorder.save(path, format=audio_format)
+            saved_paths = []
+            if self.tracks:
+                base, extension = os.path.splitext(path)
+                for index, track in enumerate(self.tracks, start=1):
+                    track_path = f"{base}_Track{index}{extension}"
+                    track["recorder"].save(track_path, format=audio_format)
+                    saved_paths.append(track_path)
+            else:
+                self.recorder.save(path, format=audio_format)
+                saved_paths.append(path)
             self.status.setText("Saved Successfully")
-            QMessageBox.information(self, "Saved", f"Saved to:\n{path}")
+            QMessageBox.information(
+                self, "Saved", "Saved recording(s) to:\n" + "\n".join(saved_paths)
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Save Failed", str(exc))
 
     def discard_recording(self):
-        if self.recorder.temp_path is None:
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+        if not any(recorder.temp_path is not None for recorder in recorders):
             return
 
         answer = QMessageBox.question(
@@ -546,7 +618,8 @@ class AudioRecorderApp(QWidget):
             return
 
         try:
-            self.recorder.discard()
+            for recorder in recorders:
+                recorder.discard()
         except Exception as exc:
             QMessageBox.critical(self, "Discard Failed", str(exc))
             return
@@ -556,9 +629,14 @@ class AudioRecorderApp(QWidget):
         self.playback_position_ms = 0
         self.duration_ms = 0
 
-        self.waveform.set_waveform([], 0)
-        self.waveform.set_position(0)
-        self.waveform.seek_enabled = False
+        for track in self.tracks:
+            track["waveform"].set_waveform([], 0)
+            track["waveform"].set_position(0)
+            track["waveform"].seek_enabled = False
+        if not self.tracks:
+            self.waveform.set_waveform([], 0)
+            self.waveform.set_position(0)
+            self.waveform.seek_enabled = False
 
         self.update_time_labels(0, 0)
         self.status.setText("Ready")
@@ -573,13 +651,39 @@ class AudioRecorderApp(QWidget):
         dialog = AddTrackDialog(self)
         if dialog.exec():
             track_settings = dialog.settings()
-            print("Selected Settings:", track_settings)
+
+            waveform = WaveformWidget()
+            waveform.setStyleSheet("""
+                background-color: #3f3f3f;
+                border: 1px solid #344054;
+                border-radius: 8px;
+            """)
+
+            waveform_scroll = QScrollArea()
+            waveform_scroll.setWidgetResizable(True)
+            waveform_scroll.setHorizontalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            )
+            waveform_scroll.setVerticalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            )
+            waveform_scroll.setWidget(waveform)
+
+            self.tracks_layout.addWidget(waveform_scroll)
+            waveform.seekRequested.connect(self.seek_waveform)
+            self.tracks.append({
+                "settings": track_settings,
+                "waveform": waveform,
+                "scroll": waveform_scroll,
+                "recorder": WaveformRecorder(channels=track_settings["channels"],device=track_settings["device_index"],sample_rate=track_settings["sample_rate"],),
+            })
 
 
     def update_ui_states(self):
-        recording = self.recorder.recording
-        paused = self.recorder.paused
-        has_audio = self.recorder.temp_path is not None
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+        recording = any(recorder.recording for recorder in recorders)
+        paused = all(recorder.paused for recorder in recorders if recorder.recording)
+        has_audio = any(recorder.temp_path is not None for recorder in recorders)
         can_export_or_play = has_audio and (not recording or paused)
         
         self.record_button.setEnabled(True)
@@ -590,10 +694,12 @@ class AudioRecorderApp(QWidget):
 
     def closeEvent(self, event):
         self.timer.stop()
-        try:
-            self.recorder.discard()
-        except Exception:
-            pass
+        recorders = [track["recorder"] for track in self.tracks] or [self.recorder]
+        for recorder in recorders:
+            try:
+                recorder.discard()
+            except Exception:
+                pass
         event.accept()
 
 class AddTrackDialog(QDialog):
