@@ -45,6 +45,12 @@ class Recorder:
         self.playback_stream = None
         self.playback_file = None
         self._playback_lock = threading.Lock()
+        self.capture_enabled = False
+
+    def prepare_input(self):
+        """Open the selected input now; callbacks discard audio until start()."""
+        if self.stream is None:
+            self._open_input_stream()
 
     def start(self):
         """Start a new recording and create its temporary WAV file."""
@@ -58,11 +64,13 @@ class Recorder:
         except OSError as exc:
             raise RecorderError(f"Could not create temporary audio file: {exc}") from exc
         self.temp_path = Path(path)
+        self.capture_enabled = True
         self.recording = True
         self.paused = False
         self._open_writer(mode="w")
         try:
-            self._open_input_stream()
+            if self.stream is None:
+                self._open_input_stream()
         except Exception:
             self._close_writer()
             self.recording = False
@@ -75,6 +83,7 @@ class Recorder:
         if not self.recording or self.paused:
             return
         self._close_input_stream()
+        self.capture_enabled = False
         self._close_writer()
         self.paused = True
 
@@ -85,7 +94,9 @@ class Recorder:
         self.stop_playback()
         self._open_writer(mode="r+")
         try:
-            self._open_input_stream()
+            self.capture_enabled = True
+            if self.stream is None:
+                self._open_input_stream()
             self.paused = False
         except Exception:
             self._close_writer()
@@ -213,8 +224,10 @@ class Recorder:
 
     def discard(self):
         """Stop any active work and delete this recorder's temporary WAV."""
+        self.capture_enabled = False
         if self.recording:
             self.stop()
+        self._close_input_stream()
         self.stop_playback()
         if self.temp_path is not None:
             self.temp_path.unlink(missing_ok=True)
@@ -250,6 +263,8 @@ class Recorder:
     def _audio_callback(self, indata, frames, time_info, status):
         if status:
             print("Audio input status:", status)
+        if not self.capture_enabled or self.audio_queue is None:
+            return
         try:
             self.audio_queue.put_nowait(indata.copy())  # so what happens here is instead of writing the audio block directly to a file, we put it into a queue. This allows audio callback to return quickly back to the audio stream and not wait for audio to write to the wav file.
         except queue.Full:
@@ -271,6 +286,7 @@ class Recorder:
             raise RecorderError(f"Microphone error: {exc}") from exc
 
     def _close_input_stream(self):
+        self.capture_enabled = False
         if self.stream is not None:
             self.stream.stop()
             self.stream.close()
